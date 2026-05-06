@@ -355,6 +355,7 @@
     <input type="text" id="etpe-search" placeholder="Search exercises..." oninput="filterEtpe()">
     <select id="etpe-family" onchange="filterEtpe()"><option value="">All Families</option></select>
     <span class="count-badge" id="etpe-count">0 exercises</span>
+    <button class="export-btn" onclick="exportEtpeCSV()">Export CSV</button>
   </div>
   <div class="table-wrap">
     <table id="etpe-table">
@@ -387,6 +388,7 @@
       <div class="legend-item"><div class="legend-dot" style="background:#FEF3C7;border:1px solid #FCD34D"></div>Newly added exercise</div>
       <div class="legend-item"><div class="legend-dot" style="background:var(--blue-light);border:1px solid var(--blue)"></div>Click empty cell to add</div>
     </div>
+    <button class="export-btn" onclick="exportMigCSV()">Export CSV</button>
   </div>
   <div class="grid-scroll">
     <table class="grid-table" id="mig-table"></table>
@@ -398,6 +400,7 @@
   <div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;align-items:center">
     <input id="detail-search" type="text" placeholder="Search exercises, anatomical names, or purpose..." oninput="renderDetailTab()" style="flex:1;min-width:200px;padding:8px 12px;border:1px solid var(--gray-300);border-radius:6px;font-size:14px">
     <span id="detail-count" style="color:var(--gray-500);font-size:13px"></span>
+    <button class="export-btn" onclick="exportDetailCSV()">Export CSV</button>
   </div>
   <div style="overflow-x:auto">
     <table class="lib-table"><thead><tr>
@@ -1770,6 +1773,65 @@ function exportLibraryCSV() {
     ex.etpe?.balance||'', ex.etpe?.fearAvoid||'', ex.etpe?.symptomRelief||''
   ]);
   downloadCSV([headers,...rows], 'exercise_library.csv');
+}
+
+function exportEtpeCSV() {
+  const headers = ['Name','ENG Family','ENG Chain','Difficulty','Primary Region','Secondary Regions','Mobility','Capacity','Motor','Balance','Fear Avoid','Symptom Relief'];
+  const rows = etpeFiltered.map(ex => [
+    ex.name, ex.engFamily||'', ex.engChain||'', ex.difficulty||'',
+    ex.primaryRegion||'', ex.secondaryRegions||'',
+    ex.etpe?.mobility||'', ex.etpe?.capacity||'', ex.etpe?.motor||'',
+    ex.etpe?.balance||'', ex.etpe?.fearAvoid||'', ex.etpe?.symptomRelief||''
+  ]);
+  downloadCSV([headers,...rows], 'etpe_attributes.csv');
+}
+
+function exportMigCSV() {
+  const newMappings = {};
+  allNewExercises.filter(ex => ex.engFamily).forEach(ex => {
+    const key = (ex.engFamily||'').trim() + '|' + (ex.engChain||'').trim() + '|' + (ex.difficulty||'').trim();
+    if(!newMappings[key]) newMappings[key] = [];
+    newMappings[key].push(ex.name);
+  });
+  const headers = ['Body Part','Type','Family','Chain','Difficulty','Exercise','Source'];
+  const rows = [];
+  MIG_ROWS.forEach(row => {
+    if(!row[0] || row[0]==='Body Part') return;
+    DIFF_LEVELS.forEach((d, di) => {
+      const cellVal = (row[5+di]||'').trim();
+      const key = (row[2]||'').trim() + '|' + (row[3]||'').trim() + '|' + d;
+      const newEx = newMappings[key] || [];
+      if(cellVal && cellVal !== ' ') rows.push([row[0],row[1],row[2],row[3],d,cellVal,'Existing']);
+      newEx.forEach(n => rows.push([row[0],row[1],row[2],row[3],d,n,'New']));
+    });
+  });
+  downloadCSV([headers,...rows], 'migraines_etpe.csv');
+}
+
+function exportDetailCSV() {
+  const q = (document.getElementById('detail-search')?.value || '').toLowerCase().trim();
+  const filtered = ALL_EXERCISES.filter(ex => {
+    if(!q) return true;
+    const anat = (ANATOMICAL_NAMES[ex.slug] || '').toLowerCase();
+    const meta = EXERCISE_META[ex.slug] || {};
+    return ex.name.toLowerCase().includes(q) || (ex.slug||'').toLowerCase().includes(q) ||
+      anat.includes(q) || (meta.purpose||'').toLowerCase().includes(q) ||
+      (meta.muscleGroupEd||'').toLowerCase().includes(q);
+  });
+  const headers = ['Name','Slug','Is New','Anatomical Name','Purpose','Muscle Group Education','Neck','Shoulder','Back','Hip','Knee','Elbow','WH','FA'];
+  const rows = filtered.map(ex => {
+    const meta = EXERCISE_META[ex.slug] || {};
+    const reg = EXERCISE_REGIONS[ex.slug] || {};
+    return [
+      ex.name, ex.slug||'', ex.isNew?'Yes':'No',
+      ANATOMICAL_NAMES[ex.slug]||'', meta.purpose||'',
+      (meta.muscleGroupEd||'').replace(/\n/g,' '),
+      reg.neck?'Yes':'', reg.shoulder?'Yes':'', reg.back?'Yes':'',
+      reg.hip?'Yes':'', reg.knee?'Yes':'', reg.elbow?'Yes':'',
+      reg.wh?'Yes':'', reg.fa?'Yes':''
+    ];
+  });
+  downloadCSV([headers,...rows], 'exercise_detail.csv');
 }
 
 function exportMappingsCSV() {
